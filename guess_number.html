@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>猜数字</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f1a; color: #e0e0ff; display:flex; justify-content:center; align-items:center; min-height:100vh; min-height:100dvh; padding:12px; }
+.container { width:100%; max-width:400px; }
+h1 { text-align:center; font-size:26px; margin-bottom:20px; color:#7c5cfc; }
+.card { background:#1a1a2e; border-radius:20px; padding:20px; margin-bottom:14px; box-shadow:0 8px 32px rgba(0,0,0,.4); }
+.card-title { font-size:14px; color:#8888aa; margin-bottom:14px; text-align:center; }
+.diff-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.diff-btn { background:#232340; border:2px solid #2a2a50; color:#c0c0e0; padding:14px 10px; border-radius:14px; font-size:14px; text-align:center; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+.diff-btn:active { border-color:#7c5cfc; background:#2a2a55; color:#fff; }
+.diff-btn small { color:#6666aa; font-size:11px; }
+.target-display { text-align:center; padding:16px 0; }
+.target-range { font-size:13px; color:#6666aa; margin-bottom:4px; }
+.target-icon { font-size:56px; }
+.guess-input-area { display:flex; gap:8px; margin:12px 0; }
+.guess-input-area input { flex:1; background:#232340; border:2px solid #2a2a50; color:#fff; font-size:22px; padding:12px 14px; border-radius:14px; text-align:center; outline:none; -webkit-appearance:none; }
+.guess-input-area input:focus { border-color:#7c5cfc; }
+.guess-input-area button { background:#7c5cfc; border:none; color:#fff; font-size:16px; padding:0 22px; border-radius:14px; font-weight:600; touch-action:manipulation; -webkit-tap-highlight-color:transparent; min-width:50px; }
+.guess-input-area button:active { background:#6548e0; }
+.num-pad { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:6px 0; }
+.num-key { background:#232340; border:none; color:#c0c0e0; font-size:20px; padding:12px; border-radius:12px; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.num-key:active { background:#3a3a60; }
+.num-key.del { color:#ff6b6b; font-size:13px; }
+.num-key.blank { visibility:hidden; }
+.attempts-bar { display:flex; gap:3px; margin:10px 0; }
+.attempts-bar span { flex:1; height:5px; border-radius:3px; background:#232340; }
+.attempts-bar span.used { background:#4ec9ff; }
+.attempts-bar span.used.warn { background:#ff9f43; }
+.attempts-bar span.used.danger { background:#ff6b6b; }
+.hint { text-align:center; padding:12px; border-radius:12px; margin:10px 0; font-size:17px; font-weight:600; animation:pop .3s; }
+.hint.low { background:rgba(78,201,255,.1); color:#4ec9ff; }
+.hint.high { background:rgba(255,107,107,.1); color:#ff6b6b; }
+.hint.win { background:rgba(46,213,115,.2); color:#2ed573; font-size:20px; }
+.hint.lose { background:rgba(255,107,107,.1); color:#ff6b6b; }
+@keyframes pop { 0%{transform:scale(.9);opacity:0} 100%{transform:scale(1);opacity:1} }
+.score-line { display:flex; justify-content:space-between; color:#8888aa; font-size:12px; margin-top:6px; }
+.restart-btn { width:100%; background:rgba(124,92,252,.2); border:2px solid #7c5cfc; color:#7c5cfc; padding:12px; border-radius:14px; font-size:15px; font-weight:600; margin-top:10px; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+.stats { display:flex; justify-content:center; gap:24px; color:#8888aa; font-size:12px; }
+.stats b { color:#4ec9ff; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>猜数字</h1>
+<div class="card" id="screen-diff">
+<div class="card-title">选择难度</div>
+<div class="diff-grid">
+<button class="diff-btn" id="btn-easy">简单<br><small>1-50 · 10次</small></button>
+<button class="diff-btn" id="btn-med">中等<br><small>1-100 · 7次</small></button>
+<button class="diff-btn" id="btn-hard">困难<br><small>1-200 · 5次</small></button>
+<button class="diff-btn" id="btn-hell">地狱<br><small>1-500 · 5次</small></button>
+</div>
+</div>
+
+<div class="card" id="screen-game" style="display:none">
+<div class="target-display">
+<div class="target-range" id="range-label"></div>
+<div class="target-icon" id="target-icon">?</div>
+</div>
+<div class="attempts-bar" id="attempts-bar"></div>
+<div class="guess-input-area">
+<input type="text" inputmode="numeric" id="guess-input" placeholder="?">
+<button id="btn-submit">猜</button>
+</div>
+<div class="num-pad" id="num-pad"></div>
+<div id="hint-area"></div>
+<div class="score-line">
+<span id="attempts-text"></span>
+<span id="last-guess"></span>
+</div>
+<button class="restart-btn" id="btn-back">返回菜单</button>
+</div>
+
+<div class="stats">
+<span>胜 <b id="stat-wins">0</b></span>
+<span>局 <b id="stat-total">0</b></span>
+</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var target, maxNum, maxAttempts, attempts, history, stats = {wins:0, total:0};
+var gameActive = false;
+
+function $(id){ return document.getElementById(id); }
+
+function startGame(mx, ma, name) {
+maxNum = mx; maxAttempts = ma; target = Math.floor(Math.random()*mx)+1;
+attempts = 0; history = []; gameActive = true;
+$('screen-diff').style.display = 'none';
+$('screen-game').style.display = '';
+$('range-label').textContent = name+'  ·  1 - '+mx;
+$('target-icon').textContent = '?';
+$('hint-area').innerHTML = '';
+$('attempts-text').textContent = '';
+$('last-guess').textContent = '';
+$('guess-input').value = '';
+$('guess-input').disabled = false;
+renderBar();
+setTimeout(function(){ $('guess-input').focus(); },200);
+}
+
+function renderBar() {
+var bar = $('attempts-bar'), h = '', i, cls;
+for(i=0; i<maxAttempts; i++) {
+if(i<attempts) {
+if(i>=maxAttempts-2) cls='used danger';
+else if(i>=maxAttempts-4) cls='used warn';
+else cls='used';
+} else { cls=''; }
+h += '<span class="'+cls+'"></span>';
+}
+bar.innerHTML = h;
+}
+
+function addDigit(d) {
+$('guess-input').value += String(d);
+$('guess-input').focus();
+}
+
+function delDigit() {
+var inp = $('guess-input');
+inp.value = inp.value.slice(0,-1);
+inp.focus();
+}
+
+function submitGuess() {
+if(!gameActive) return;
+var inp = $('guess-input'), v = parseInt(inp.value,10);
+if(isNaN(v) || v<1 || v>maxNum) { shake(inp); return; }
+attempts++; history.push(v);
+var hint = $('hint-area'), d, prevD, cls, txt, extra;
+if(v===target) {
+$('target-icon').textContent = '答对了!';
+hint.innerHTML = '<div class="hint win">答案是 '+target+'<br>用了 '+attempts+' 次</div>';
+stats.wins++; stats.total++; gameActive = false; $('guess-input').disabled = true;
+} else if(attempts>=maxAttempts) {
+$('target-icon').textContent = 'X';
+hint.innerHTML = '<div class="hint lose">答案是 '+target+'</div>';
+stats.total++; gameActive = false; $('guess-input').disabled = true;
+} else {
+d = Math.abs(v-target);
+prevD = history.length>1 ? Math.abs(history[history.length-2]-target) : null;
+if(v<target) { cls='low'; txt = d>maxNum*.3 ? '太太太低了' : '太低了'; }
+else { cls='high'; txt = d>maxNum*.3 ? '太太太高了' : '太高了'; }
+extra = '';
+if(prevD!==null) {
+if(d<prevD) extra = '<br><small>更近了!</small>';
+else if(d>prevD) extra = '<br><small>更远了...</small>';
+}
+hint.innerHTML = '<div class="hint '+cls+'">'+txt+extra+'</div>';
+}
+$('attempts-text').textContent = '第 '+attempts+'/'+maxAttempts+' 次';
+$('last-guess').textContent = '上次: '+v;
+renderBar();
+inp.value = ''; inp.focus();
+updateStats();
+}
+
+function backToMenu() {
+gameActive = false;
+$('screen-diff').style.display = '';
+$('screen-game').style.display = 'none';
+$('guess-input').disabled = false;
+$('guess-input').value = '';
+}
+
+function updateStats() {
+$('stat-wins').textContent = stats.wins;
+$('stat-total').textContent = stats.total;
+}
+
+function shake(el) {
+el.style.transform = 'translateX(-8px)';
+setTimeout(function(){ el.style.transform = 'translateX(8px)'; },80);
+setTimeout(function(){ el.style.transform = 'translateX(-4px)'; },160);
+setTimeout(function(){ el.style.transform = ''; },240);
+el.select();
+}
+
+// Build num pad
+var pad = $('num-pad'), keys = [1,2,3,4,5,6,7,8,9,'',0,'del'], i, k;
+for(i=0; i<keys.length; i++) {
+k = keys[i];
+if(k==='') { pad.innerHTML += '<button class="num-key blank"></button>'; }
+else if(k==='del') { pad.innerHTML += '<button class="num-key del">删</button>'; }
+else { pad.innerHTML += '<button class="num-key">'+k+'</button>'; }
+}
+
+// Event delegation
+pad.addEventListener('click', function(e){
+var t = e.target;
+if(!t.classList.contains('num-key') || t.classList.contains('blank')) return;
+if(t.classList.contains('del')) delDigit();
+else addDigit(t.textContent);
+});
+
+$('btn-submit').addEventListener('click', submitGuess);
+$('btn-back').addEventListener('click', backToMenu);
+$('guess-input').addEventListener('keydown', function(e){
+if(e.key==='Enter') submitGuess();
+});
+
+$('btn-easy').addEventListener('click', function(){ startGame(50,10,'简单'); });
+$('btn-med').addEventListener('click', function(){ startGame(100,7,'中等'); });
+$('btn-hard').addEventListener('click', function(){ startGame(200,5,'困难'); });
+$('btn-hell').addEventListener('click', function(){ startGame(500,5,'地狱'); });
+
+})();
+</script>
+</body>
+</html>
